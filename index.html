@@ -2149,9 +2149,13 @@ function metCambioUsuario(){
   var met=document.getElementById('m-met');
   var cat=document.getElementById('m-cat');
   if(!cb||!met||!cat)return;
+  var metodosBanco=['transferencia','yape','plin','deposito','debito','lukita','tunki'];
   if(met.value==='efectivo'&&cat.value!=='Depósito Bancario'&&cb.checked){
     cb.checked=false;onToggleBanco();
     try{toast('Método efectivo: se apagó "va al banco"');}catch(e){}
+  } else if(metodosBanco.indexOf(met.value)>-1&&!cb.checked){
+    cb.checked=true;onToggleBanco();
+    try{toast('Método bancario: se encendió "va al banco"');}catch(e){}
   }
 }
 
@@ -3000,6 +3004,13 @@ function savMov(keepOpen){
   var esPOS=metVal==='pos'&&tipo==='ingreso';
   // POS ingresos NUNCA son bancarios — van al libro caja como entrada bruta
   if(esPOS)esBancoToggle=false;
+  // Seguridad: método bancario con el interruptor apagado dejaría el dinero fuera de caja y fuera del banco
+  if(!esBancoToggle&&!esPOS&&['transferencia','yape','plin','deposito','debito','lukita','tunki'].indexOf(metVal)>-1){
+    if(confirm('El método de pago es "'+metVal+'" pero el interruptor "va al banco" está apagado.\n\nSin eso el movimiento NO entra en Control Bancario ni en el efectivo de caja.\n\nAceptar = registrar también en el banco (recomendado)\nCancelar = guardar sin banco')){
+      esBancoToggle=true;
+      var cbAuto=document.getElementById('m-es-banco');if(cbAuto){cbAuto.checked=true;try{onToggleBanco();}catch(e){}}
+    }
+  }
   var posComision=esPOS?(parseFloat(document.getElementById('m-pos-comision').value)||0):0;
 
   var ahora=new Date().toISOString();
