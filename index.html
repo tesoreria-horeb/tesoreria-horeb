@@ -346,6 +346,7 @@ body.contador-mode .modal-ft .btn-d {
       <div class="nav-item nav-no-contador" onclick="sm('votos')"><span class="ic">🙏</span>Votos</div>
       <div class="nav-item" onclick="sm('banco')"><span class="ic">🏦</span>Banco</div>
       <div class="nav-item" onclick="sm('recibos')"><span class="ic">🧾</span>Recibos y Numeración</div>
+      <div class="nav-item nav-admin" onclick="sm('vales')"><span class="ic">💼</span>Vales</div>
       <div class="nav-item nav-admin" onclick="sm('cierre-filiales')"><span class="ic">🔄</span>Cierre de Filiales</div>
       <div class="nav-sec nav-admin">Configuración</div>
       <div class="nav-item nav-admin" onclick="sm('categorias')"><span class="ic">🏷️</span>Categorías</div>
@@ -518,6 +519,28 @@ body.contador-mode .modal-ft .btn-d {
           <div class="card-title">Usuarios del Sistema</div>
           <div class="tw"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Contraseña</th><th>Rol</th><th>Acceso</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="usr-body"></tbody></table></div>
         </div>
+      </div>
+
+      <!-- VALES -->
+      <div class="mod" id="mod-vales">
+        <div class="card" id="vl-cfg" style="display:none;margin-bottom:14px">
+          <div class="card-title">⚙️ Límite de vales <span style="font-size:11px;font-weight:normal;color:rgba(247,243,233,.45)">(solo Administrador)</span></div>
+          <div style="font-size:12px;color:rgba(247,243,233,.55);margin-bottom:8px">Un vale por encima de este monto solo puede emitirlo el administrador (nivel 1). El tesorero emite los vales dentro del límite.</div>
+          <div class="fr"><div class="fld"><label>Monto máximo por vale (S/.)</label><input type="number" id="vl-cfg-lim" min="0" step="0.01"></div></div>
+          <button class="btn btn-p btn-sm" onclick="valeLimiteGuardar()">💾 Guardar límite</button>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-title">💼 Vales provisionales de efectivo <button class="btn btn-sm btn-p" onclick="valeNuevo()">+ Nuevo vale</button></div>
+          <div style="font-size:11px;color:rgba(247,243,233,.55);margin-bottom:6px">Un vale es un préstamo provisional de efectivo desde una caja. <strong>No es gasto ni ingreso</strong>: no cambia el saldo del sistema, pero ese efectivo no está físicamente en la caja hasta que se devuelva o se liquide con comprobantes.</div>
+          <div id="vl-resumen" style="font-size:12px;margin-bottom:8px"></div>
+          <div class="tb" style="flex-wrap:wrap;gap:8px">
+            <input class="sb" id="vl-s" placeholder="Buscar N°, nombre, motivo..." oninput="renderVales()">
+            <select id="vl-fe" onchange="renderVales()"><option value="">Todos los estados</option><option value="pendiente">Pendientes</option><option value="parcial">Parciales</option><option value="vencido">Vencidos</option><option value="devuelto">Devueltos</option><option value="liquidado">Liquidados</option><option value="anulado">Anulados</option></select>
+            <select id="vl-fc" onchange="renderVales()"><option value="">Todas las cajas</option></select>
+          </div>
+          <div class="tw"><table><thead><tr><th>N°</th><th>Fecha</th><th>Entregado a</th><th>Caja de origen</th><th>Motivo</th><th>Monto</th><th>Pagos</th><th>Pendiente</th><th>Devolver hasta</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="vl-lista"></tbody></table></div>
+        </div>
+        <div class="card"><div class="card-title">Pendientes por persona y por caja</div><div id="vl-por"></div></div>
       </div>
 
       <!-- RECIBOS Y NUMERACION -->
@@ -1231,7 +1254,7 @@ body.contador-mode .modal-ft .btn-d {
       <div class="fld"><label>Descripción</label><input type="text" id="m-desc" placeholder="Descripción del movimiento"></div>
     </div>
     <div class="fr">
-      <div class="fld"><label>Método de Pago</label><select id="m-met" onchange="onMetChange()"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="yape">Yape</option><option value="plin">Plin</option><option value="deposito">Depósito bancario</option><option value="cheque">Cheque</option><option value="pos">Máquina POS</option><option value="debito">Débito en Cuenta</option><option value="lukita">Lukita</option><option value="tunki">Tunki</option></select></div>
+      <div class="fld"><label>Método de Pago</label><select id="m-met" onchange="onMetChange();metCambioUsuario()"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="yape">Yape</option><option value="plin">Plin</option><option value="deposito">Depósito bancario</option><option value="cheque">Cheque</option><option value="pos">Máquina POS</option><option value="debito">Débito en Cuenta</option><option value="lukita">Lukita</option><option value="tunki">Tunki</option></select></div>
       <div class="fld"><label>Sustento (tipo de comprobante)</label><select id="m-comp-tipo" onchange="onCompTipoChange()"><option value="">— Seleccione —</option><option value="factura">Factura</option><option value="boleta">Boleta</option><option value="recibo">Recibo</option><option value="otros">Otros</option><option value="sin">Sin sustento</option></select></div>
     </div>
     <div class="fr fr1" id="m-comp-row">
@@ -1618,6 +1641,51 @@ body.contador-mode .modal-ft .btn-d {
   </div>
 </div>
 
+<!-- MODAL NUEVO VALE -->
+<div class="ov" id="ov-vale">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-hd"><div class="modal-tit">💼 Nuevo vale de efectivo</div><button class="modal-x" onclick="cm('ov-vale')">✕</button></div>
+    <div id="vl-limite-aviso" style="font-size:11px;padding:6px 8px;background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.2);border-radius:6px;margin-bottom:10px"></div>
+    <div class="fr"><div class="fld"><label>Recibe</label><select id="vl-pt" onchange="valePtChange()"><option value="persona">Persona</option><option value="departamento">Departamento</option></select></div>
+      <div class="fld" id="vl-fld-nombre"><label>Nombre completo</label><input type="text" id="vl-nombre" placeholder="Nombre de quien recibe"></div>
+      <div class="fld" id="vl-fld-dep" style="display:none"><label>Departamento</label><select id="vl-dep"></select></div></div>
+    <div class="fr"><div class="fld" id="vl-fld-doc"><label>DNI / Documento (opcional)</label><input type="text" id="vl-doc" placeholder="Número"></div>
+      <div class="fld"><label>Monto (S/.)</label><input type="number" id="vl-mon" min="0" step="0.01" placeholder="0.00"></div></div>
+    <div class="fr"><div class="fld"><label>Caja de origen (de dónde sale el dinero)</label><select id="vl-caja"></select></div>
+      <div class="fld"><label>Autoriza</label><select id="vl-aut"></select></div></div>
+    <div class="fr"><div class="fld"><label>Fecha del vale</label><input type="date" id="vl-fec"></div>
+      <div class="fld"><label>Devolver / liquidar hasta</label><input type="date" id="vl-lim"></div></div>
+    <div class="fr fr1"><div class="fld"><label>Motivo</label><textarea id="vl-con" rows="3" placeholder="Para qué se entrega el dinero"></textarea></div></div>
+    <div class="modal-ft"><button class="btn btn-s" onclick="cm('ov-vale')">Cancelar</button><button class="btn btn-p" id="vl-btn" onclick="valeGuardar()">💼 Emitir vale</button></div>
+  </div>
+</div>
+
+<!-- MODAL PAGO DE VALE -->
+<div class="ov" id="ov-vale-pago">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-hd"><div class="modal-tit" id="vp-tit">Pago de vale</div><button class="modal-x" onclick="cm('ov-vale-pago')">✕</button></div>
+    <div id="vp-resumen" style="font-size:12px;padding:8px;background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.2);border-radius:6px;margin-bottom:10px"></div>
+    <div class="fr"><div class="fld"><label>Monto (S/.)</label><input type="number" id="vp-mon" min="0" step="0.01"></div><div class="fld"><label>Fecha</label><input type="date" id="vp-fec"></div></div>
+    <div id="vp-gasto" style="display:none">
+      <div class="fr"><div class="fld"><label>Categoría del gasto</label><select id="vp-cat"></select></div>
+        <div class="fld"><label>Sustento</label><select id="vp-ct"><option value="">— Seleccione —</option><option value="factura">Factura</option><option value="boleta">Boleta</option><option value="recibo">Recibo</option><option value="otros">Otros</option><option value="sin">Sin sustento</option></select></div></div>
+      <div class="fr"><div class="fld"><label>N° del comprobante</label><input type="text" id="vp-cn" placeholder="Ej: F001-00123"></div></div>
+      <div class="fr fr1"><div class="fld"><label>Descripción del gasto</label><input type="text" id="vp-desc"></div></div>
+    </div>
+    <div class="fr fr1"><div class="fld"><label>Observación (opcional)</label><input type="text" id="vp-obs"></div></div>
+    <div class="modal-ft"><button class="btn btn-s" onclick="cm('ov-vale-pago')">Cancelar</button><button class="btn btn-p" id="vp-btn" onclick="valePagoGuardar()">Registrar</button></div>
+  </div>
+</div>
+
+<!-- MODAL DETALLE DE VALE -->
+<div class="ov" id="ov-vale-det">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-hd"><div class="modal-tit" id="vd-tit">Vale</div><button class="modal-x" onclick="cm('ov-vale-det')">✕</button></div>
+    <div id="vd-body"></div>
+    <div class="modal-ft"><button class="btn btn-s" onclick="cm('ov-vale-det')">Cerrar</button></div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -1793,7 +1861,7 @@ function _finishLogin(usr){
 function doLogout(){CU=null;try{localStorage.removeItem('horeb_session');}catch(e){}document.getElementById('app').style.display='none';document.getElementById('login-screen').style.display='flex';document.getElementById('lu').value='';document.getElementById('lp').value='';}
 
 // ===================== NAV =====================
-const TITLES={dashboard:'Menú Principal',usuarios:'Gestion de Usuarios',backup:'Sistema de Backup',banco:'Control Bancario','rpt-banco':'Informe Bancario',movimientos:'Movimientos',filiales:'Filiales',miembros:'Miembros',votos:'Votos',categorias:'Categorías y Usuarios','rpt-caja':'Informe: Libro Caja Mensual','rpt-consolidado':'Informe: Consolidado General','rpt-comparativo':'Informe: Comparativo Anual','rpt-diezmos':'Informe: Diezmos por Filial','rpt-diezmantes':'Informe: Diezmantes del Mes','rpt-fidelidad':'Informe: Fidelidad Individual','rpt-votos':'Informe: Votos y Cumplimiento','rpt-ejecutivo':'Informe: Resumen Ejecutivo Mensual','rpt-departamentos':'Informe: Estado de Cuenta — Departamentos','rpt-categorias':'Informe: Gastos por Categoría','cierre-filiales':'Cierre de Filiales — Transferencia de Saldos','transferencias':'Transferencias Caja ↔ Banco','rpt-transferencias':'Informe: Transferencias Caja ↔ Banco','auditoria':'Registro de Auditoría del Sistema',recibos:'Recibos y Numeración'};
+const TITLES={dashboard:'Menú Principal',usuarios:'Gestion de Usuarios',backup:'Sistema de Backup',banco:'Control Bancario','rpt-banco':'Informe Bancario',movimientos:'Movimientos',filiales:'Filiales',miembros:'Miembros',votos:'Votos',categorias:'Categorías y Usuarios','rpt-caja':'Informe: Libro Caja Mensual','rpt-consolidado':'Informe: Consolidado General','rpt-comparativo':'Informe: Comparativo Anual','rpt-diezmos':'Informe: Diezmos por Filial','rpt-diezmantes':'Informe: Diezmantes del Mes','rpt-fidelidad':'Informe: Fidelidad Individual','rpt-votos':'Informe: Votos y Cumplimiento','rpt-ejecutivo':'Informe: Resumen Ejecutivo Mensual','rpt-departamentos':'Informe: Estado de Cuenta — Departamentos','rpt-categorias':'Informe: Gastos por Categoría','cierre-filiales':'Cierre de Filiales — Transferencia de Saldos','transferencias':'Transferencias Caja ↔ Banco','rpt-transferencias':'Informe: Transferencias Caja ↔ Banco','auditoria':'Registro de Auditoría del Sistema',recibos:'Recibos y Numeración',vales:'Vales provisionales de efectivo'};
 
 function sm(n){
   // Save current module to restore after F5
@@ -1813,6 +1881,7 @@ function sm(n){
   else if(n==='votos')renderVot();
   else if(n==='categorias')renderCats();
   else if(n==='recibos')renderRecibos();
+  else if(n==='vales'){if(CU&&CU.niv<=2)renderVales();else{toast('Solo el tesorero o el administrador acceden a vales','err');sm('dashboard');}}
   else if(n==='rpt-fidelidad'){updFidMiems();}
   else if(n==='rpt-caja'||n==='rpt-consolidado'||n==='rpt-comparativo'||n==='rpt-diezmos'||n==='rpt-diezmantes'){
     // Auto-sincronizar al abrir cualquier informe
@@ -2071,6 +2140,18 @@ function onToggleBanco(){
     if(track){track.style.background='rgba(247,243,233,.15)';track.style.borderColor='rgba(247,243,233,.2)';}
     if(knob){knob.style.left='2px';knob.style.background='rgba(247,243,233,.5)';}
     if(note)note.style.display='none';
+  }
+}
+
+// Cuando el usuario cambia el método a efectivo (y la categoría no es Depósito Bancario), apaga el interruptor del banco
+function metCambioUsuario(){
+  var cb=document.getElementById('m-es-banco');
+  var met=document.getElementById('m-met');
+  var cat=document.getElementById('m-cat');
+  if(!cb||!met||!cat)return;
+  if(met.value==='efectivo'&&cat.value!=='Depósito Bancario'&&cb.checked){
+    cb.checked=false;onToggleBanco();
+    try{toast('Método efectivo: se apagó "va al banco"');}catch(e){}
   }
 }
 
@@ -2450,6 +2531,7 @@ function renderDash(){
     '💸 Transferencias Caja → Banco este mes: <strong style="color:rgba(247,243,233,.55)">'+fs(trfCajaBancoMesDash)+'</strong><br>'
     +'📐 '+fs(saldoAntFilConTrf)+' + '+fs(ing)+' − '+fs(eg)+' − '+fs(trfCajaBancoMesDash)+' = '+fs(saldoCaja)
   )+'</div>';
+  adminHtml+=valesNotaHtml(saldoCaja);
 
   adminHtml+='<div style="grid-column:1/-1">'+mkCard(
     'Resumen Bancario — '+mesLabel,
@@ -2941,10 +3023,17 @@ function savMov(keepOpen){
     regAt:EID?((existingMov||{}).regAt||ahora):ahora,
     editBy:EID?(CU?CU.nom:''):undefined,
     editAt:EID?ahora:undefined,
-    reciboId:existingMov?existingMov.reciboId:undefined
+    reciboId:existingMov?existingMov.reciboId:undefined,
+    valeId:existingMov?existingMov.valeId:undefined,
+    origen:existingMov&&existingMov.valeId?existingMov.origen:undefined
   };
+  if(!obj.valeId){delete obj.valeId;if(!existingMov||!existingMov.origen)delete obj.origen;}
   if(!obj.reciboId)delete obj.reciboId;
   if(!obj.compTipo)delete obj.compTipo;
+  if(existingMov&&existingMov.valeId&&(Number(existingMov.mon)!==Number(mon)||existingMov.fil!==fil||existingMov.tipo!==tipo)){
+    toast('Este gasto es la liquidación del vale '+existingMov.valeId+': no se puede cambiar monto, sede ni tipo. El administrador debe revertir el pago desde Vales.','err');
+    return;
+  }
   // Recibo impreso: monto, fecha, sede y tipo quedan bloqueados (anular y registrar de nuevo)
   if(existingMov&&existingMov.reciboId){
     var rImp=reciboDeMov(existingMov);
@@ -3032,7 +3121,22 @@ function savMov(keepOpen){
       toast('Movimiento y registro bancario actualizados ✅');
     }
   } else {
-    toast(EID?'Movimiento actualizado':'Movimiento registrado');
+    var bancoHuerfano=(!esBanco&&EID&&DB.banco)?DB.banco.filter(function(b){return b.movId===obj.id&&!b.trfId&&b.origen!=='transferencia_caja_banco';}):[];
+    if(bancoHuerfano.length){
+      var totH=bancoHuerfano.reduce(function(a,b){return a+(parseFloat(b.mon)||0);},0);
+      if(confirm('Este movimiento tenía un registro vinculado en Control Bancario (S/. '+totH.toFixed(2)+').\n\nComo ahora NO va al banco, ¿eliminar ese registro bancario?\n\nAceptar = eliminar del banco (recomendado)\nCancelar = dejarlo en el banco')){
+        bancoHuerfano.forEach(function(b){
+          DB.banco=DB.banco.filter(function(x){return x.id!==b.id;});
+          fbDelete('banco',b.id);
+        });
+        try{sd();}catch(e){}
+        toast('Movimiento actualizado y registro bancario eliminado ✅');
+      } else {
+        toast('Movimiento actualizado (el registro bancario se mantiene)');
+      }
+    } else {
+      toast(EID?'Movimiento actualizado':'Movimiento registrado');
+    }
   }
   if(!keepOpen){
     cm('ov-mov');
@@ -3108,6 +3212,8 @@ function verComprobante(b){
 function edMov(b){openMovModal(b&&b.getAttribute?b.getAttribute('data-id'):b);}
 function delMov(b){
   var id=b&&b.getAttribute?b.getAttribute('data-id'):b;
+  var mvV=(DB.movimientos||[]).find(function(m){return m.id===id;});
+  if(mvV&&mvV.valeId){toast('Este gasto viene de la liquidación del vale '+mvV.valeId+'. El administrador debe revertir el pago desde Vales.','err');return;}
   var recAct=reciboActivoDeMov(id);
   if(recAct){
     if(CU&&CU.niv===1){anularRecibo(recAct.id);}
@@ -4532,6 +4638,13 @@ function genCaja(){
   html+='<td style="border:1px solid #333;padding:5px 8px;font-size:11px;text-align:right;font-weight:bold;'+(saldoEfectivo<0?'color:red;':'')+'">S/. '+saldoEfectivo.toFixed(2)+'</td>';
   html+='<td style="border:2px solid #333;padding:5px;background:#000">&nbsp;</td>';
   html+='</tr>';
+  var valesPendLC=valesPendiente(fil);
+  if(valesPendLC>0.004){
+    html+='<tr><td style="border:1px solid #333;padding:5px 8px;font-size:11px">Vales pendientes (efectivo fuera de caja)</td>';
+    html+='<td style="border:1px solid #333;padding:5px 8px;font-size:11px;text-align:right">S/. '+valesPendLC.toFixed(2)+'</td><td style="border:2px solid #333;padding:5px;background:#000">&nbsp;</td></tr>';
+    html+='<tr><td style="border:1px solid #333;padding:5px 8px;font-size:11px;font-weight:bold">Efectivo físico esperado en caja</td>';
+    html+='<td style="border:1px solid #333;padding:5px 8px;font-size:11px;text-align:right;font-weight:bold">S/. '+(saldoEfectivo-valesPendLC).toFixed(2)+'</td><td style="border:2px solid #333;padding:5px;background:#000">&nbsp;</td></tr>';
+  }
 
   html+='</table>';
 
@@ -5128,6 +5241,8 @@ function delSelected(mod){
   var col=colMap[mod];
 
   if(mod==='mov'){
+    var conVale=ids.filter(function(id){var m=(DB.movimientos||[]).find(function(x){return x.id===id;});return m&&m.valeId;});
+    if(conVale.length){toast(conVale.length+' movimiento(s) vienen de la liquidación de un vale y no se eliminan. Revierta el pago desde Vales.','err');ids=ids.filter(function(id){return conVale.indexOf(id)<0;});}
     var conRec=ids.filter(function(id){return reciboActivoDeMov(id);});
     if(conRec.length){toast(conRec.length+' movimiento(s) tienen recibo emitido y no se eliminan. Anúlelos desde Recibos y Numeración.','err');ids=ids.filter(function(id){return !reciboActivoDeMov(id);});}
     if(!ids.length)return;
@@ -5536,6 +5651,8 @@ function exportBackup(){
       banco:DB.banco,
       cierres:DB.cierres,
       categorias:DB.cats,
+      recibos:DB.recibos||[],
+      vales:DB.vales||[],
       usuarios:DB.usuarios.map(function(u){
         // Don't export passwords in plain text - just export structure
         return {user:u.user,nom:u.nom,rol:u.rol,niv:u.niv,fil:u.fil,act:u.act};
@@ -6196,7 +6313,7 @@ function startRealtimeSync(){
   _fbListeners.forEach(function(unsub){try{unsub();}catch(e){}});
   _fbListeners = [];
 
-  var collections = ['movimientos','filiales','miembros','votos','banco','cierres','categorias','usuarios','config','auditoria','recibos'];
+  var collections = ['movimientos','filiales','miembros','votos','banco','cierres','categorias','usuarios','config','auditoria','recibos','vales'];
 
   collections.forEach(function(col){
     var unsub = window.FB_DB.collection(col).onSnapshot(function(snap){
@@ -6235,10 +6352,18 @@ function startRealtimeSync(){
             DB.numeracion=d.data();
             try{sd();}catch(e){}
           }
+          if(d.id==='vales'){
+            DB.valesCfg=d.data();
+            try{sd();}catch(e){}
+          }
         });
       } else if(col === 'recibos'){
         var items=[];snap.forEach(function(d){items.push(d.data());});
         DB.recibos=items;try{sd();}catch(e){}
+      } else if(col === 'vales'){
+        var items=[];snap.forEach(function(d){items.push(d.data());});
+        DB.vales=items;try{sd();}catch(e){}
+        try{if(document.getElementById('mod-vales').classList.contains('active'))renderVales();}catch(e){}
       } else if(col === 'votos'){
         var items=[];snap.forEach(function(d){items.push(d.data());});
         if(items.length>0){DB.votos=items;try{sd();}catch(e){}}
@@ -6443,6 +6568,7 @@ function refreshCurrentModule(){
     else if(n==='categorias')renderCats();
     else if(n==='usuarios')renderUsrs();
     else if(n==='recibos')renderRecibos();
+    else if(n==='vales'){try{renderVales();}catch(e){}}
     else if(n==='cierre-filiales')renderCierreFiliales();
     else if(n==='transferencias')renderTrfRecent();
     else if(n==='banco'){renderBanco();renderPosPendientes();}
@@ -6517,6 +6643,8 @@ function delSelected(mod){
   var col=colMap[mod];
 
   if(mod==='mov'){
+    var conVale=ids.filter(function(id){var m=(DB.movimientos||[]).find(function(x){return x.id===id;});return m&&m.valeId;});
+    if(conVale.length){toast(conVale.length+' movimiento(s) vienen de la liquidación de un vale y no se eliminan. Revierta el pago desde Vales.','err');ids=ids.filter(function(id){return conVale.indexOf(id)<0;});}
     var conRec=ids.filter(function(id){return reciboActivoDeMov(id);});
     if(conRec.length){toast(conRec.length+' movimiento(s) tienen recibo emitido y no se eliminan. Anúlelos desde Recibos y Numeración.','err');ids=ids.filter(function(id){return !reciboActivoDeMov(id);});}
     if(!ids.length)return;
@@ -6696,6 +6824,8 @@ function exportBackup(){
       banco:DB.banco,
       cierres:DB.cierres,
       categorias:DB.cats,
+      recibos:DB.recibos||[],
+      vales:DB.vales||[],
       usuarios:DB.usuarios.map(function(u){
         // Don't export passwords in plain text - just export structure
         return {user:u.user,nom:u.nom,rol:u.rol,niv:u.niv,fil:u.fil,act:u.act};
@@ -7529,6 +7659,8 @@ function genEjecutivo(){
     html+='</div>';
   }
 
+  var valesPendEj=valesPendiente();
+  if(valesPendEj>0.004)html+='<div style="font-size:11px;margin-bottom:8px;padding:6px 10px;border:1px solid #E67E22;border-radius:6px;color:#8a4b08">💼 Vales pendientes de devolución al día de hoy: <strong>S/. '+valesPendEj.toFixed(2)+'</strong> (efectivo que salió de la caja en préstamo; no es gasto).</div>';
   html+='<div style="font-size:10px;color:#888;margin-bottom:16px">* Saldo Anterior = arrastre acumulado hasta fin de '+mesPrevNom+'. &nbsp; Saldo en Caja = Saldo Anterior + Ingresos − Egresos. &nbsp; Saldo Mensual = Neto bancario del mes.</div>';
   html+=rptSign('Tesorero Principal','Pastor Principal');
   html+='</div>'; // fin hoja 2
@@ -8745,6 +8877,7 @@ function reciboLogoSrc(){
   try{var im=document.querySelector('.sb-logo img');return im&&im.src?im.src:'';}catch(e){return '';}
 }
 function reciboParteHTML(r,etiqueta){
+  if(r.tipo==='VA')return valeParteHTML(r,etiqueta);
   var esRE=r.tipo==='RE';
   var sim=r.moneda==='USD'?'$ ':'S/. ';
   var f=r.fecMov.split('-');
@@ -8810,7 +8943,7 @@ function reciboHojaCss(r){
     +'.bj{display:flex;justify-content:space-between;gap:6mm;margin-top:1.5mm;align-items:stretch;min-height:23mm}'
     +'.al{font-size:8.5px;font-weight:bold;color:#1F3A93}.cjs{display:flex;gap:2.5mm;margin-top:.8mm}.cj{width:44mm}.cl{font-size:7.5px;font-weight:bold;color:#1F3A93;text-align:center}'
     +'.cb{height:15mm;border:1.2px solid #1F3A93;border-radius:2mm}'
-    +'.rc{flex:1;max-width:80mm;margin-left:auto;display:flex;flex-direction:column;justify-content:space-between}.fe{font-size:9.5px;text-align:right;color:#333}.rc .ln{border-top:1px solid #111}.rl{font-size:8px;font-weight:bold;text-align:center;color:#1F3A93}.nm{font-size:9px;margin-top:1mm}'
+    +'.rc{flex:1;max-width:80mm;margin-left:auto;display:flex;flex-direction:column;justify-content:space-between}.fe{font-size:9.5px;text-align:right;color:#333}.rc .ln{border-top:1px solid #111}.rl{font-size:8px;font-weight:bold;text-align:center;color:#1F3A93}.nm{font-size:9px;margin-top:1mm}.cn{font-size:7.5px;text-align:center;margin-top:.4mm;color:#333;white-space:nowrap;overflow:hidden}'
     +'.lv2 .cc{font-size:9px}.lv3 .cc{font-size:8px;line-height:1.15}.pt.lv2 .cb{height:12mm}.pt.lv3 .cb{height:9mm}.pt.lv2 .bj{min-height:19mm}.pt.lv3 .bj{min-height:16mm}'
     +'.ft{position:absolute;left:9mm;bottom:1.2mm;font-size:9.5px;color:#444}'
     +'.corte{height:2mm;border-top:1px dashed #666;position:relative;margin:0 6mm}.corte span{position:absolute;left:50%;top:-6px;transform:translateX(-50%);background:#fff;padding:0 6px;font-size:8px;color:#666}';
@@ -9061,6 +9194,407 @@ function toggleCatRecibo(chk){
 }
 var _renderCatsOrigRec=renderCats;
 renderCats=function(){_renderCatsOrigRec.apply(this,arguments);try{renderCatsRecibo();}catch(e){}};
+
+// ===================== VALES PROVISIONALES DE EFECTIVO =====================
+// Un vale es un préstamo provisional de efectivo desde una caja: no es gasto ni ingreso.
+// No modifica el saldo del sistema; se muestra aparte como "efectivo fuera de caja".
+// Se liquida con devoluciones (efectivo vuelve) y/o gastos (se crea un egreso en la caja de origen).
+function valesCfg(){var c=DB.valesCfg||{};return {limite:(c.limite!=null&&c.limite!==''?Number(c.limite):500)};}
+function valeCalc(v){
+  var pag=v.pagos||[];
+  var dev=pag.filter(function(p){return p.tipo==='devolucion';}).reduce(function(a,p){return a+Number(p.mon);},0);
+  var gas=pag.filter(function(p){return p.tipo==='gasto';}).reduce(function(a,p){return a+Number(p.mon);},0);
+  var pend=Math.round((Number(v.mon)-dev-gas)*100)/100;if(pend<0)pend=0;
+  var key,label;
+  if(v.estado==='anulado'){key='anulado';label='ANULADO';pend=0;}
+  else if(pend<=0.004){pend=0;if(gas>0){key='liquidado';label='LIQUIDADO';}else{key='devuelto';label='DEVUELTO';}}
+  else if(v.fecLimite&&v.fecLimite<today()){key='vencido';label='VENCIDO';}
+  else if(dev+gas>0){key='parcial';label='PARCIAL';}
+  else{key='pendiente';label='PENDIENTE';}
+  return {dev:dev,gas:gas,pend:pend,key:key,label:label};
+}
+function valesPendiente(filId){
+  return (DB.vales||[]).filter(function(v){return !filId||filId==='all'||v.fil===filId;})
+    .reduce(function(a,v){return a+valeCalc(v).pend;},0);
+}
+function valesVencidos(){return (DB.vales||[]).filter(function(v){return valeCalc(v).key==='vencido';});}
+function valePuedeEmitir(){return !!(CU&&CU.niv<=2);}
+// Nota informativa para Dashboard / Resumen Ejecutivo
+function valesNotaHtml(saldoCaja){
+  if(!CU||CU.niv>2)return '';
+  var pend=valesPendiente();var venc=valesVencidos();
+  if(pend<=0.004&&!venc.length)return '';
+  var h='<div style="grid-column:1/-1;border-radius:10px;border:1px solid rgba(230,126,34,.35);background:rgba(230,126,34,.07);padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">';
+  h+='<div style="font-size:12px;line-height:1.5"><strong style="color:#E67E22">💼 Vales pendientes de devolución: S/. '+pend.toFixed(2)+'</strong>'
+    +'<div style="font-size:11px;color:rgba(247,243,233,.55)">Es efectivo que salió de la caja en préstamo y no es gasto.'
+    +(saldoCaja!=null?' Efectivo físico esperado en caja: <strong>S/. '+(saldoCaja-pend).toFixed(2)+'</strong> (saldo S/. '+Number(saldoCaja).toFixed(2)+' − vales).':'')+'</div>'
+    +(venc.length?'<div style="font-size:11px;color:#E74C3C;font-weight:700;margin-top:2px">⚠️ '+venc.length+' vale(s) vencido(s): '+venc.slice(0,4).map(function(v){return v.id;}).join(', ')+(venc.length>4?'…':'')+'</div>':'')
+    +'</div>';
+  h+='<button class="btn btn-sm btn-s" onclick="sm(\'vales\')">Ver vales</button></div>';
+  return h;
+}
+// ---- Emisión (transaccional, numeración VA global) ----
+async function emitirVale(d){
+  if(!window.FB_DB||!window.FB_DB.runTransaction){toast('Sin conexión a Firebase: no se puede emitir el vale','err');return null;}
+  var ref=window.FB_DB.collection('config').doc('numeracion');
+  var filObj=(DB.filiales||[]).find(function(f){return f.id===d.fil;});
+  try{
+    var res=await window.FB_DB.runTransaction(async function(tx){
+      var snap=await tx.get(ref);
+      var cfg=snap.exists?snap.data():{};
+      var c=cfg.VA||{ultimo:0,inicial:0,fijado:true,fijadoPor:'sistema'};
+      var n=Number(c.ultimo)+1;
+      var id='VA-'+recPad(n);
+      var v={id:id,num:n,tipo:'VA',fecMov:d.fec,fecEmision:new Date().toISOString(),fecLimite:d.fecLimite,
+        fil:d.fil,filNom:filObj?filObj.nom:d.fil,ciudad:(filObj&&filObj.ciu)?filObj.ciu:'Lima',
+        mon:Number(d.mon),moneda:'PEN',nombre:d.nombre,personaTipo:d.personaTipo,docNum:d.docNum||'',docTipo:d.docTipo||'',
+        concepto:d.concepto,autorizadoPor:d.autorizadoPor,emitidoPor:CU?CU.nom:'',
+        estado:'activo',pagos:[],impreso:false,vecesImpreso:0};
+      cfg.VA=Object.assign({},c,{ultimo:n});
+      tx.set(ref,cfg);
+      tx.set(window.FB_DB.collection('vales').doc(id),v);
+      return {v:v,cfg:cfg};
+    });
+    if(!DB.vales)DB.vales=[];
+    if(!DB.vales.find(function(x){return x.id===res.v.id;}))DB.vales.push(res.v);
+    DB.numeracion=res.cfg;
+    try{sd();}catch(e){}
+    auditLog('emitir_vale',{id:res.v.id,mon:res.v.mon,nombre:res.v.nombre,fil:res.v.fil});
+    return res.v;
+  }catch(e){
+    toast('No se pudo emitir el vale: '+(e&&e.message?e.message:'error'),'err');
+    return null;
+  }
+}
+// ---- Impresión (media hoja A4, original y copia; reutiliza el diseño de los recibos) ----
+function valeParteHTML(v,etiqueta){
+  var sim='S/. ';
+  var f=v.fecMov.split('-');
+  var mesN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][parseInt(f[1],10)-1];
+  var em=new Date(v.fecEmision);
+  var emTxt=('0'+em.getDate()).slice(-2)+'/'+('0'+(em.getMonth()+1)).slice(-2)+'/'+em.getFullYear()+' '+('0'+em.getHours()).slice(-2)+':'+('0'+em.getMinutes()).slice(-2);
+  function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  var logo=reciboLogoSrc();
+  var vez=(v.vecesImpreso||0)>0?' · REIMPRESIÓN':'';
+  var doc=v.docNum?(v.docTipo+' '+v.docNum):'';
+  var lim=(v.fecLimite||'').split('-');
+  var limTxt=lim.length===3?lim[2]+'/'+lim[1]+'/'+lim[0]:'—';
+  var concTxt=String(v.concepto||'');
+  var nivel=concTxt.length>200?3:(concTxt.length>90?2:1);
+  if(concTxt.length>330)concTxt=concTxt.slice(0,327).replace(/\s+\S*$/,'')+'…';
+  var cajas=[['AUTORIZA',v.autorizadoPor],['ENTREGA (TESORERÍA)',v.emitidoPor]]
+    .map(function(c){return '<div class="cj"><div class="cl">'+c[0]+'</div><div class="cb"></div><div class="cn">'+esc(c[1])+'</div></div>';}).join('');
+  return '<div class="pt lv'+nivel+'">'
+    +'<div class="top">'
+    +(logo?'<img class="lg" src="'+logo+'">':'<div class="lg"></div>')
+    +'<div class="ig"><div class="n1">Iglesia La Roca de Horeb</div><div class="n2">ASAMBLEA DE DIOS - MINISTERIO DEL PERÚ</div>'
+    +'<div class="n3">Partida Electrónica N° 12557418 - R.U.C. N° 20538747115</div>'
+    +'<div class="n3">Sede Nacional: Av. José Carlos Mariátegui 2514 Ate Vitarte - Lima, Perú</div>'
+    +'<div class="n3">www.larocadehoreb.com - rocadehorebperu@gmail.com</div>'
+    +'<div class="n5">Caja: '+esc(reciboEntidadTxt(v))+'</div></div>'
+    +'<div class="num"><div class="et">'+etiqueta+vez+'</div><div class="t">VALE DE EFECTIVO</div><div class="id">N° '+v.id+'</div><div class="mt">'+sim+Number(v.mon).toFixed(2)+'</div></div>'
+    +'</div>'
+    +'<div class="cu">'
+    +'<div class="l1"><span class="k">Entregado a:</span> <strong>'+esc(v.nombre)+'</strong>'+(v.personaTipo==='departamento'?' <span class="sm">(Departamento)</span>':'')+(doc?' <span class="sm">('+esc(doc)+')</span>':'')+'</div>'
+    +'<div class="l1"><span class="k">La suma de:</span> '+esc(numALetras(v.mon,v.moneda))+'</div>'
+    +'<div class="l1"><span class="k">Por concepto de:</span> <span class="cc">'+esc(concTxt)+'</span></div>'
+    +'<div class="l1"><span class="k">Compromiso:</span> Devolver el dinero o liquidarlo con comprobantes hasta el <strong>'+limTxt+'</strong></div>'
+    +'</div>'
+    +'<div class="bj">'
+    +'<div class="au"><div class="cjs">'+cajas+'</div></div>'
+    +'<div class="rc"><div class="fe">'+esc(v.ciudad||'Lima')+', '+f[2]+' de '+mesN+' del '+f[0]+'</div><div class="fz"><div class="ln"></div><div class="rl">RECIBÍ CONFORME</div>'
+    +'<div class="nm"><span class="k">NOMBRE:</span> '+esc(v.nombre)+'</div></div></div>'
+    +'</div>'
+    +'<div class="ft">Hecho por: <strong>'+esc(v.emitidoPor)+'</strong> · Vale del '+f[2]+'/'+f[1]+'/'+f[0]+' · Emitido: '+emTxt+'</div>'
+    +'</div>';
+}
+function valeImprimir(id){
+  var v=(DB.vales||[]).find(function(x){return x.id===id;});
+  if(!v){toast('Vale no encontrado','err');return;}
+  if(v.estado==='anulado'){toast('Vale anulado: no se puede imprimir','err');return;}
+  if(v.impreso&&!confirm('Este vale ya fue impreso. ¿Reimprimir? Saldrá marcado como REIMPRESIÓN.'))return;
+  var hc=reciboHojaCss(v);
+  var w=window.open('','_blank');
+  if(!w){toast('Permita las ventanas emergentes para imprimir','err');return;}
+  w.document.write('<html><head><meta charset="utf-8"><title>'+v.id+'</title><style>'+hc.css+'</style></head><body>'+hc.hoja+'<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>');
+  w.document.close();
+  v.impreso=true;v.vecesImpreso=(v.vecesImpreso||0)+1;v.impresoAt=new Date().toISOString();v.impresoPor=CU?CU.nom:'';
+  fbSave('vales',v.id,v);
+  auditLog('imprimir_vale',{id:v.id,veces:v.vecesImpreso});
+  try{renderVales();}catch(e){}
+}
+// ---- Nuevo vale ----
+function valeNuevo(){
+  if(!valePuedeEmitir()){toast('Solo el tesorero o el administrador emiten vales','err');return;}
+  var autor=(DB.usuarios||[]).filter(function(u){return u.act!==0&&u.niv<=2&&CU&&u.nom!==CU.nom&&u.user!==CU.user;});
+  if(!autor.length){toast('Se necesita otro usuario (tesorero o administrador) que autorice el vale','err');return;}
+  document.getElementById('vl-pt').value='persona';
+  document.getElementById('vl-nombre').value='';
+  document.getElementById('vl-doc').value='';
+  document.getElementById('vl-mon').value='';
+  document.getElementById('vl-fec').value=today();
+  var d=new Date();d.setDate(d.getDate()+15);
+  document.getElementById('vl-lim').value=d.toISOString().split('T')[0];
+  document.getElementById('vl-con').value='';
+  var fils=(DB.filiales||[]);
+  var optsCaja=fils.slice().sort(function(a,b){return (a.id==='F001'?-1:0)-(b.id==='F001'?-1:0)||String(a.nom).localeCompare(b.nom,'es');})
+    .map(function(f){return '<option value="'+f.id+'">'+(((f.tipo||'filial')==='departamento')?'Depto. ':'')+f.nom+'</option>';}).join('');
+  document.getElementById('vl-caja').innerHTML=optsCaja;
+  document.getElementById('vl-caja').value=fils.some(function(f){return f.id==='F001';})?'F001':(fils[0]?fils[0].id:'');
+  var deps=fils.filter(function(f){return (f.tipo||'filial')==='departamento';});
+  document.getElementById('vl-dep').innerHTML=deps.map(function(f){return '<option value="'+f.id+'">'+f.nom+'</option>';}).join('');
+  document.getElementById('vl-aut').innerHTML='<option value="">— Seleccione —</option>'+autor.map(function(u){return '<option value="'+String(u.nom).replace(/"/g,'&quot;')+'">'+u.nom+'</option>';}).join('');
+  document.getElementById('vl-limite-aviso').textContent='Límite por vale: S/. '+valesCfg().limite.toFixed(2)+(CU.niv===1?'':' — por encima de este monto solo lo emite el administrador (nivel 1).');
+  valePtChange();
+  om('ov-vale');
+}
+function valePtChange(){
+  var dep=document.getElementById('vl-pt').value==='departamento';
+  document.getElementById('vl-fld-nombre').style.display=dep?'none':'';
+  document.getElementById('vl-fld-dep').style.display=dep?'':'none';
+  document.getElementById('vl-fld-doc').style.display=dep?'none':'';
+}
+async function valeGuardar(){
+  if(!valePuedeEmitir()){toast('Solo el tesorero o el administrador emiten vales','err');return;}
+  var pt=document.getElementById('vl-pt').value;
+  var nombre=pt==='departamento'?((DB.filiales||[]).find(function(f){return f.id===document.getElementById('vl-dep').value;})||{}).nom:document.getElementById('vl-nombre').value.trim();
+  var doc=document.getElementById('vl-doc').value.replace(/\s+/g,'');
+  var mon=parseFloat(document.getElementById('vl-mon').value);
+  var fec=document.getElementById('vl-fec').value;
+  var lim=document.getElementById('vl-lim').value;
+  var con=document.getElementById('vl-con').value.trim();
+  var caja=document.getElementById('vl-caja').value;
+  var aut=document.getElementById('vl-aut').value;
+  if(!nombre){toast('Indique quién recibe el dinero','err');return;}
+  if(!(mon>0)){toast('Ingrese un monto mayor a 0','err');return;}
+  if(!fec||!lim){toast('Indique la fecha del vale y la fecha de devolución','err');return;}
+  if(lim<fec){toast('La fecha de devolución no puede ser anterior a la del vale','err');return;}
+  if(con.length<5){toast('Escriba el motivo del vale','err');return;}
+  if(!caja){toast('Seleccione la caja de origen','err');return;}
+  if(!aut){toast('Seleccione quién autoriza el vale','err');return;}
+  if(aut===(CU&&CU.nom)){toast('Quien autoriza debe ser distinto de quien emite','err');return;}
+  if(mon>valesCfg().limite&&CU.niv!==1){toast('El monto excede el límite de S/. '+valesCfg().limite.toFixed(2)+': debe emitirlo el administrador (nivel 1)','err');return;}
+  var docTipo='';
+  if(pt!=='departamento'&&doc){
+    if(/^\d{8}$/.test(doc))docTipo='DNI';
+    else if(/^[A-Za-z0-9]{6,15}$/.test(doc))docTipo='DOC';
+    else{toast('Documento inválido (DNI de 8 dígitos u otro de 6 a 15 caracteres)','err');return;}
+  }
+  var btn=document.getElementById('vl-btn');if(btn){btn.disabled=true;btn.textContent='⏳ Emitiendo...';}
+  var v=await emitirVale({nombre:nombre,personaTipo:pt,docNum:pt==='departamento'?'':doc,docTipo:docTipo,mon:mon,fec:fec,fecLimite:lim,concepto:con,fil:caja,autorizadoPor:aut});
+  if(btn){btn.disabled=false;btn.textContent='💼 Emitir vale';}
+  if(v){
+    cm('ov-vale');
+    toast('Vale '+v.id+' emitido ✅');
+    try{renderVales();}catch(e){}
+    valeImprimir(v.id);
+  }
+}
+// ---- Pagos: devolución en efectivo o liquidación con gasto ----
+var _vpId=null,_vpTipo=null;
+function valeAbrirPago(id,tipo){
+  var v=(DB.vales||[]).find(function(x){return x.id===id;});
+  if(!v){toast('Vale no encontrado','err');return;}
+  if(!valePuedeEmitir()){toast('Sin permiso','err');return;}
+  var c=valeCalc(v);
+  if(v.estado==='anulado'||c.pend<=0){toast('Este vale no tiene saldo pendiente','err');return;}
+  _vpId=id;_vpTipo=tipo;
+  var esG=tipo==='gasto';
+  document.getElementById('vp-tit').textContent=esG?'Liquidar con gasto — '+id:'Registrar devolución — '+id;
+  document.getElementById('vp-resumen').innerHTML='<strong>'+v.nombre+'</strong> · vale S/. '+Number(v.mon).toFixed(2)+' · pendiente <strong>S/. '+c.pend.toFixed(2)+'</strong><br>'+(v.concepto||'');
+  document.getElementById('vp-mon').value=c.pend.toFixed(2);
+  document.getElementById('vp-fec').value=today();
+  document.getElementById('vp-obs').value='';
+  document.getElementById('vp-gasto').style.display=esG?'':'none';
+  if(esG){
+    var cats=(DB.cats&&DB.cats.eg)||[];
+    document.getElementById('vp-cat').innerHTML='<option value="">— Seleccione —</option>'+cats.filter(function(x){return x!=='Depósito Bancario'&&x!=='Comisión POS';}).map(function(x){return '<option value="'+String(x).replace(/"/g,'&quot;')+'">'+x+'</option>';}).join('');
+    document.getElementById('vp-desc').value='Liquidación vale '+id+' — '+(v.concepto||'');
+    document.getElementById('vp-ct').value='';
+    document.getElementById('vp-cn').value='';
+  }
+  document.getElementById('vp-btn').textContent=esG?'🧾 Registrar gasto':'💵 Registrar devolución';
+  om('ov-vale-pago');
+}
+async function valePagoGuardar(){
+  var v=(DB.vales||[]).find(function(x){return x.id===_vpId;});
+  if(!v){toast('Vale no encontrado','err');return;}
+  if(!valePuedeEmitir()){toast('Sin permiso','err');return;}
+  var c=valeCalc(v);
+  var mon=Math.round(parseFloat(document.getElementById('vp-mon').value)*100)/100;
+  var fec=document.getElementById('vp-fec').value;
+  var obs=document.getElementById('vp-obs').value.trim();
+  if(!(mon>0)){toast('Ingrese un monto mayor a 0','err');return;}
+  if(mon>c.pend+0.004){toast('El monto excede el saldo pendiente (S/. '+c.pend.toFixed(2)+')','err');return;}
+  if(!fec){toast('Indique la fecha','err');return;}
+  var pago={id:'P'+Date.now(),tipo:_vpTipo,fec:fec,mon:mon,obs:obs,by:CU?CU.nom:'',at:new Date().toISOString()};
+  var mov=null;
+  if(_vpTipo==='gasto'){
+    var cat=document.getElementById('vp-cat').value;
+    var desc=document.getElementById('vp-desc').value.trim();
+    var ct=document.getElementById('vp-ct').value;
+    var cn=document.getElementById('vp-cn').value.trim();
+    if(!cat){toast('Seleccione la categoría del gasto','err');return;}
+    if(desc.length<3){toast('Escriba la descripción del gasto','err');return;}
+    if(!ct){toast('Indique el sustento (factura, boleta, recibo, otros o sin sustento)','err');return;}
+    if(ct!=='sin'&&!cn){toast('Ingrese el número del comprobante','err');return;}
+    mov={id:'M'+Date.now()+'V',tipo:'egreso',fec:fec,mon:mon,moneda:'PEN',cat:cat,desc:desc,met:'efectivo',fil:v.fil,
+      comp:ct==='sin'?'':cn,compTipo:ct,valeId:v.id,origen:'vale_liquidacion',obs:obs,
+      regBy:CU?CU.nom:'Sistema',regAt:new Date().toISOString(),ts:Date.now()};
+    pago.movId=mov.id;
+  }
+  var btn=document.getElementById('vp-btn');if(btn)btn.disabled=true;
+  try{
+    if(mov){
+      var okm=await fbSave('movimientos',mov.id,mov);
+      if(!okm){toast('No se pudo registrar el gasto (sin conexión). Intente de nuevo.','err');return;}
+      DB.movimientos.push(mov);
+    }
+    var vNuevo=Object.assign({},v,{pagos:(v.pagos||[]).concat([pago])});
+    var okv=await fbSave('vales',v.id,vNuevo);
+    if(!okv){
+      if(mov){DB.movimientos=DB.movimientos.filter(function(m){return m.id!==mov.id;});await fbDelete('movimientos',mov.id);}
+      toast('No se pudo guardar el pago del vale; se revirtió. Intente de nuevo.','err');return;
+    }
+    v.pagos=vNuevo.pagos;
+    try{sd();}catch(e){}
+    auditLog(_vpTipo==='gasto'?'vale_liquidar_gasto':'vale_devolucion',{id:v.id,mon:mon,movId:mov?mov.id:''});
+    cm('ov-vale-pago');
+    toast(_vpTipo==='gasto'?'Gasto registrado en la caja. Emita su recibo desde Movimientos (🧾) ✅':'Devolución registrada ✅');
+    try{renderVales();}catch(e){}
+    try{renderMov();}catch(e){}
+  }finally{if(btn)btn.disabled=false;}
+}
+// ---- Detalle, anulación y reversión de pagos ----
+function valeDetalle(id){
+  var v=(DB.vales||[]).find(function(x){return x.id===id;});
+  if(!v)return;
+  var c=valeCalc(v);
+  var h='<div style="font-size:12px;line-height:1.7">'
+    +'<div><strong>'+v.id+'</strong> — '+c.label+(v.impreso?' · impreso '+(v.vecesImpreso||1)+' vez/veces':' · sin imprimir')+'</div>'
+    +'<div>Entregado a: <strong>'+v.nombre+'</strong>'+(v.docNum?' ('+v.docTipo+' '+v.docNum+')':'')+'</div>'
+    +'<div>Caja de origen: '+reciboEntidadTxt(v)+'</div>'
+    +'<div>Monto: <strong>S/. '+Number(v.mon).toFixed(2)+'</strong> · Fecha: '+fd2(v.fecMov)+' · Devolver hasta: '+(v.fecLimite?fd2(v.fecLimite):'—')+'</div>'
+    +'<div>Motivo: '+(v.concepto||'')+'</div>'
+    +'<div>Autoriza: '+(v.autorizadoPor||'—')+' · Emite: '+(v.emitidoPor||'—')+'</div>'
+    +(v.estado==='anulado'?'<div style="color:#E74C3C">Anulado por '+(v.anulBy||'')+': '+(v.anulMotivo||'')+'</div>':'')
+    +'<div style="margin-top:6px">Devuelto en efectivo: S/. '+c.dev.toFixed(2)+' · Gastado (liquidado): S/. '+c.gas.toFixed(2)+' · <strong>Pendiente: S/. '+c.pend.toFixed(2)+'</strong></div></div>';
+  var pg=(v.pagos||[]);
+  h+='<div style="margin-top:8px"><div class="tw"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Detalle</th><th></th></tr></thead><tbody>'
+    +(pg.length?pg.map(function(p){
+      var movOk=p.movId&&(DB.movimientos||[]).some(function(m){return m.id===p.movId;});
+      return '<tr><td>'+fd2(p.fec)+'</td><td>'+(p.tipo==='gasto'?'Gasto':'Devolución')+'</td><td>S/. '+Number(p.mon).toFixed(2)+'</td><td style="font-size:11px">'+(p.obs||'')+(p.movId?(movOk?' · gasto '+p.movId:' · (movimiento eliminado)'):'')+'</td><td>'
+        +(CU&&CU.niv===1&&v.estado!=='anulado'?'<button class="btn btn-sm btn-d" onclick="valeAnularPago(\''+v.id+'\',\''+p.id+'\')" title="Revertir este pago">❌</button>':'')+'</td></tr>';
+    }).join(''):'<tr><td colspan="5" style="font-size:11px;color:rgba(247,243,233,.45)">Sin pagos registrados</td></tr>')
+    +'</tbody></table></div></div>';
+  document.getElementById('vd-tit').textContent='Vale '+v.id;
+  document.getElementById('vd-body').innerHTML=h;
+  om('ov-vale-det');
+}
+async function valeAnularPago(vid,pid){
+  if(!CU||CU.niv!==1){toast('Solo el administrador puede revertir pagos','err');return;}
+  var v=(DB.vales||[]).find(function(x){return x.id===vid;});if(!v)return;
+  var p=(v.pagos||[]).find(function(x){return x.id===pid;});if(!p)return;
+  var mov=p.movId?(DB.movimientos||[]).find(function(m){return m.id===p.movId;}):null;
+  if(mov&&reciboActivoDeMov(mov.id)){toast('El gasto tiene el recibo '+reciboActivoDeMov(mov.id).id+' emitido. Anúlelo primero desde Recibos y Numeración.','err');return;}
+  if(!confirm('¿Revertir este pago de S/. '+Number(p.mon).toFixed(2)+'?'+(mov?'\nSe eliminará también el gasto registrado en la caja.':'')))return;
+  var vNuevo=Object.assign({},v,{pagos:(v.pagos||[]).filter(function(x){return x.id!==pid;})});
+  var okv=await fbSave('vales',v.id,vNuevo);
+  if(!okv){toast('No se pudo revertir (sin conexión)','err');return;}
+  v.pagos=vNuevo.pagos;
+  if(mov){
+    var okm=await fbDelete('movimientos',mov.id);
+    if(okm)DB.movimientos=DB.movimientos.filter(function(m){return m.id!==mov.id;});
+    else toast('Pago revertido, pero no se pudo eliminar el gasto. Elimínelo desde Movimientos.','err');
+  }
+  try{sd();}catch(e){}
+  auditLog('vale_revertir_pago',{id:v.id,mon:p.mon,tipo:p.tipo});
+  toast('Pago revertido');
+  try{renderVales();}catch(e){}
+  try{renderMov();}catch(e){}
+  valeDetalle(vid);
+}
+async function valeAnular(id){
+  if(!CU||CU.niv!==1){toast('Solo el administrador puede anular vales','err');return;}
+  var v=(DB.vales||[]).find(function(x){return x.id===id;});if(!v||v.estado==='anulado')return;
+  if((v.pagos||[]).length){toast('El vale tiene pagos registrados: revierta primero los pagos para poder anularlo','err');return;}
+  var motivo=prompt('Motivo de la anulación de '+v.id+' (obligatorio, mínimo 5 caracteres).\nEl número queda como ANULADO y no se vuelve a usar.');
+  if(motivo===null)return;motivo=motivo.trim();
+  if(motivo.length<5){toast('Debe escribir el motivo de la anulación','err');return;}
+  if(!confirm('¿Anular el vale '+v.id+' por S/. '+Number(v.mon).toFixed(2)+'?'))return;
+  var prev=Object.assign({},v);
+  v.estado='anulado';v.anulBy=CU.nom;v.anulAt=new Date().toISOString();v.anulMotivo=motivo;
+  var ok=await fbSave('vales',v.id,v);
+  if(!ok){Object.assign(v,prev);delete v.anulBy;delete v.anulAt;delete v.anulMotivo;toast('No se pudo anular (sin conexión)','err');return;}
+  try{sd();}catch(e){}
+  auditLog('anular_vale',{id:v.id,mon:v.mon,motivo:motivo});
+  toast('Vale '+v.id+' ANULADO');
+  try{renderVales();}catch(e){}
+}
+function valeLimiteGuardar(){
+  if(!CU||CU.niv!==1){toast('Solo el administrador cambia el límite','err');return;}
+  var n=parseFloat(document.getElementById('vl-cfg-lim').value);
+  if(!(n>=0)){toast('Ingrese un monto válido','err');return;}
+  var cfg={limite:n,por:CU.nom,at:new Date().toISOString()};
+  fbSave('config','vales',cfg).then(function(ok){
+    if(ok){DB.valesCfg=cfg;try{sd();}catch(e){}auditLog('config_vales',cfg);toast('Límite guardado ✅');renderVales();}
+    else toast('No se pudo guardar (sin conexión)','err');
+  });
+}
+// ---- Pantalla de vales ----
+function renderVales(){
+  var el=document.getElementById('vl-lista');if(!el)return;
+  if(!CU||CU.niv>2){el.innerHTML='<tr><td colspan="10">Sin acceso</td></tr>';return;}
+  var cfgCard=document.getElementById('vl-cfg');
+  if(cfgCard){cfgCard.style.display=CU.niv===1?'block':'none';var li=document.getElementById('vl-cfg-lim');if(li&&document.activeElement!==li)li.value=valesCfg().limite;}
+  var fe=(document.getElementById('vl-fe')||{value:''}).value;
+  var fc=(document.getElementById('vl-fc')||{value:''}).value;
+  var s=((document.getElementById('vl-s')||{value:''}).value||'').toLowerCase();
+  // selector de cajas
+  var sc=document.getElementById('vl-fc');
+  if(sc){var cur=sc.value;sc.innerHTML='<option value="">Todas las cajas</option>'+(DB.filiales||[]).map(function(f){return '<option value="'+f.id+'">'+f.nom+'</option>';}).join('');sc.value=cur;}
+  var todos=(DB.vales||[]).slice();
+  var list=todos.slice();
+  if(fe)list=list.filter(function(v){return valeCalc(v).key===fe;});
+  if(fc)list=list.filter(function(v){return v.fil===fc;});
+  if(s)list=list.filter(function(v){return (v.id+' '+v.nombre+' '+(v.concepto||'')).toLowerCase().indexOf(s)>-1;});
+  list.sort(function(a,b){return b.fecEmision.localeCompare(a.fecEmision);});
+  var pend=valesPendiente();var venc=valesVencidos();
+  var rs=document.getElementById('vl-resumen');
+  if(rs)rs.innerHTML='Pendiente de devolución: <strong style="color:#E67E22">S/. '+pend.toFixed(2)+'</strong> · '+todos.filter(function(v){var k=valeCalc(v).key;return k==='pendiente'||k==='parcial'||k==='vencido';}).length+' vale(s) abiertos'
+    +(venc.length?' · <strong style="color:#E74C3C">⚠️ '+venc.length+' vencido(s)</strong>':'');
+  if(!list.length){el.innerHTML='<tr><td colspan="10"><div class="empty"><span class="ic">💼</span><p>No hay vales</p></div></td></tr>';}
+  else el.innerHTML=list.map(function(v){
+    var c=valeCalc(v);
+    var col={pendiente:'b-pend',parcial:'b-pend',vencido:'b-ven',anulado:'b-ven',devuelto:'b-act',liquidado:'b-act'}[c.key]||'b-pend';
+    var btns='<button class="btn btn-sm btn-s" onclick="valeDetalle(\''+v.id+'\')" title="Detalle">🔎</button> ';
+    if(v.estado!=='anulado')btns+='<button class="btn btn-sm btn-s" onclick="valeImprimir(\''+v.id+'\')" title="Imprimir">🖨️</button> ';
+    if(c.pend>0){
+      btns+='<button class="btn btn-sm btn-s" onclick="valeAbrirPago(\''+v.id+'\',\'devolucion\')" title="Registrar devolución en efectivo">💵</button> ';
+      btns+='<button class="btn btn-sm btn-s" onclick="valeAbrirPago(\''+v.id+'\',\'gasto\')" title="Liquidar con gasto">🧾</button> ';
+    }
+    if(CU.niv===1&&v.estado!=='anulado'&&!(v.pagos||[]).length)btns+='<button class="btn btn-sm btn-d" onclick="valeAnular(\''+v.id+'\')" title="Anular">❌</button>';
+    return '<tr'+(v.estado==='anulado'?' style="opacity:.55"':'')+'>'
+      +'<td><strong>'+v.id+'</strong></td><td>'+fd2(v.fecMov)+'</td>'
+      +'<td>'+v.nombre+(v.personaTipo==='departamento'?' <span style="font-size:9px;color:rgba(247,243,233,.45)">(depto.)</span>':'')+'</td>'
+      +'<td style="font-size:11px">'+(v.filNom||'')+'</td>'
+      +'<td style="font-size:11px">'+(v.concepto||'')+'</td>'
+      +'<td>S/. '+Number(v.mon).toFixed(2)+'</td>'
+      +'<td style="font-size:11px">'+(c.dev+c.gas>0?'Dev. '+c.dev.toFixed(2)+' · Gasto '+c.gas.toFixed(2):'—')+'</td>'
+      +'<td><strong>S/. '+c.pend.toFixed(2)+'</strong></td>'
+      +'<td style="font-size:11px">'+(v.fecLimite?fd2(v.fecLimite):'—')+'</td>'
+      +'<td><span class="badge '+col+'">'+c.label+'</span></td>'
+      +'<td style="white-space:nowrap">'+btns+'</td></tr>';
+  }).join('');
+  // pendientes por persona/departamento y por caja
+  var pp=document.getElementById('vl-por');
+  if(pp){
+    var porP={},porC={};
+    todos.forEach(function(v){var c=valeCalc(v);if(c.pend<=0)return;porP[v.nombre]=(porP[v.nombre]||0)+c.pend;porC[v.filNom||v.fil]=(porC[v.filNom||v.fil]||0)+c.pend;});
+    function tab(o){var ks=Object.keys(o).sort(function(a,b){return o[b]-o[a];});return ks.length?ks.map(function(k){return '<tr><td>'+k+'</td><td style="text-align:right"><strong>S/. '+o[k].toFixed(2)+'</strong></td></tr>';}).join(''):'<tr><td colspan="2" style="font-size:11px;color:rgba(247,243,233,.45)">Sin pendientes</td></tr>';}
+    pp.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><div style="font-size:11px;font-weight:700;margin-bottom:4px;color:var(--gold-light)">POR PERSONA / DEPARTAMENTO</div><table><tbody>'+tab(porP)+'</tbody></table></div><div><div style="font-size:11px;font-weight:700;margin-bottom:4px;color:var(--gold-light)">POR CAJA DE ORIGEN</div><table><tbody>'+tab(porC)+'</tbody></table></div></div>';
+  }
+}
 
 document.addEventListener('DOMContentLoaded',function(){
   // File reader for comprobante
